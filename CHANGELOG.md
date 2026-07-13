@@ -27,3 +27,6 @@ one git tag per course chapter (`ch00`, `ch01`, ...).
 - ch05 - Infection-style dissemination: the `Gossip` buffer and a `gossip` field
   on every message, so membership changes piggyback on probes and spread to the
   whole cluster in about log(N) rounds, with no broadcast.
+- ch06 - The wire format and UDP transport: `wire.encode`/`wire.decode` (a
+  compact, big-endian binary format that rejects malformed packets) and
+  `UdpTransport`, with round-trip unit tests and socket integration tests.

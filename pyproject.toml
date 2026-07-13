@@ -88,6 +88,13 @@ markers = [
     "integration: tests that open real sockets or need a running cluster (skipped by default)",
 ]
 
+[tool.coverage.run]
+# Modules that only exist to touch the outside world are excluded from the
+# unit-coverage gate and exercised by the integration tests instead.
+omit = [
+    "src/swimcluster/udp.py",  # opens a real UDP socket (see tests/test_udp.py)
+]
+
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
