@@ -94,6 +94,7 @@ markers = [
 omit = [
     "src/swimcluster/udp.py",  # opens a real UDP socket (see tests/test_udp.py)
     "src/swimcluster/agent.py",  # threads + socket (see tests/test_agent.py)
+    "src/swimcluster/tui.py",  # clears the screen and loops on a timer
 ]
 
 [tool.coverage.report]

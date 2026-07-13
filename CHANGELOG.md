@@ -33,3 +33,6 @@ one git tag per course chapter (`ch00`, `ch01`, ...).
 - ch07 - The agent runtime: `SwimAgent` binds a socket and drives the detector on
   a background thread, with `join` (via a seed) bootstrapping discovery through
   gossip. A three-node integration test shows discovery and failure detection.
+- ch08 - Live terminal visualization: `events.diff` derives join/suspect/recover/
+  die/leave events from consecutive snapshots, `Dashboard` renders a coloured
+  member table plus an event log, and `tui.run` drives the live redraw loop.

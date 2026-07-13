@@ -11,7 +11,7 @@ A checklist of the course chapters. Each chapter is a single commit tagged
 - [x] ch05 - Infection-style dissemination (gossip)
 - [x] ch06 - The UDP transport and wire format
 - [x] ch07 - The agent runtime
-- [ ] ch08 - Live terminal visualization
+- [x] ch08 - Live terminal visualization
 - [ ] ch09 - The Cardano cluster adapter
 - [ ] ch10 - The cluster monitor CLI and web view
 - [ ] ch11 - Design and tradeoffs
