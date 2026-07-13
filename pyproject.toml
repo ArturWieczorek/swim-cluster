@@ -1,0 +1,98 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "swimcluster"
+version = "0.1.0"
+description = "A SWIM gossip membership tool done seriously - a test-driven course on failure detection, anti-entropy, and watching a real Cardano cluster live"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "Artur Wieczorek" }]
+keywords = [
+    "swim",
+    "gossip",
+    "membership",
+    "failure-detection",
+    "anti-entropy",
+    "distributed-systems",
+    "cardano",
+    "teaching",
+    "tdd",
+]
+# The whole course runs on the Python standard library. There are no runtime
+# dependencies to install, which is part of the point: a membership protocol is
+# just small messages on a socket, and the standard library gives us both the
+# sockets and the tools to test the logic without them.
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "pre-commit>=3.7",
+]
+
+[project.scripts]
+# The command-line tool arrives in chapter 10. Declaring it here from the start
+# is harmless: entry points are resolved lazily, so the rest of the course
+# installs and runs fine before the module exists.
+swim-cluster = "swimcluster.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# A solid, beginner-friendly professional rule set. We keep the teaching code
+# clean without drowning a newcomer in stylistic warnings.
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort (import ordering)
+    "B",    # bugbear (likely bugs)
+    "C4",   # comprehensions
+    "UP",   # pyupgrade (modern syntax)
+    "SIM",  # simplify
+    "RET",  # return statements
+    "PT",   # pytest style
+    "PTH",  # prefer pathlib
+    "N",    # pep8 naming
+    "RUF",  # ruff-specific
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests may use assert and slightly looser naming.
+"tests/*" = ["N802", "N803"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+warn_unused_configs = true
+warn_unreachable = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --cov=swimcluster --cov-report=term-missing"
+markers = [
+    "integration: tests that open real sockets or need a running cluster (skipped by default)",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+# The deterministic core of the protocol must stay fully covered. Modules that
+# only exist to touch the outside world (real sockets, threads, an HTTP server,
+# a live Cardano cluster) are added to the omit list in [tool.coverage.run] as
+# each one is introduced, the same way a database module would be excluded.
+fail_under = 100
