@@ -14,3 +14,7 @@ one git tag per course chapter (`ch00`, `ch01`, ...).
 - ch01 - The membership list: `Member` (address, state, incarnation),
   `MemberState`, and `Membership` with the merge rule that decides whose view
   wins when two nodes disagree.
+- ch02 - The direct-probe failure detector: an injectable `Clock`
+  (`MonotonicClock`, `FakeClock`), `Ping`/`Ack` messages, a `Transport`
+  protocol, and `FailureDetector` that pings one peer per period and marks a
+  silent peer SUSPECT. Shared `FakeTransport` test support.

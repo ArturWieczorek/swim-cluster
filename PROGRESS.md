@@ -5,7 +5,7 @@ A checklist of the course chapters. Each chapter is a single commit tagged
 
 - [x] ch00 - Orientation (scaffold, tooling, smoke test)
 - [x] ch01 - Members and the membership list
-- [ ] ch02 - The failure detector: direct probe
+- [x] ch02 - The failure detector: direct probe
 - [ ] ch03 - Indirect probes (ping-req)
 - [ ] ch04 - Suspicion and refutation
 - [ ] ch05 - Infection-style dissemination (gossip)
