@@ -172,6 +172,32 @@ class FailureDetector:
                 self._disseminate(self._membership.apply(dead))
             del self._suspects[address]
 
+    def report_reachable(self, address: Address) -> Member | None:
+        """Record that a directly observed member is responding.
+
+        This is the external-observation counterpart to a successful probe. It is
+        used by the Cardano monitor (chapter 09), where liveness comes from a TCP
+        check rather than a SWIM ack. A member already ALIVE needs nothing; one
+        that was SUSPECT or DEAD is revived at a higher incarnation so the
+        recovery wins the merge and clears any suspicion timer.
+        """
+        current = self._membership.get(address)
+        if current is not None and current.state == MemberState.ALIVE:
+            return None
+        incarnation = 0 if current is None else current.incarnation + 1
+        return self.handle_update(
+            Member(address=address, state=MemberState.ALIVE, incarnation=incarnation)
+        )
+
+    def report_unreachable(self, address: Address) -> Member | None:
+        """Record that a directly observed member did not respond (a failed probe).
+
+        The counterpart to `report_reachable`: it starts the same suspicion timer
+        a failed SWIM probe would, so ``check`` will promote the member to DEAD if
+        it stays unreachable.
+        """
+        return self._suspect(address)
+
     def announce(self) -> None:
         """Queue our own current record for gossip, so peers learn we exist.
 

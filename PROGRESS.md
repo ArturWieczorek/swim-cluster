@@ -12,7 +12,7 @@ A checklist of the course chapters. Each chapter is a single commit tagged
 - [x] ch06 - The UDP transport and wire format
 - [x] ch07 - The agent runtime
 - [x] ch08 - Live terminal visualization
-- [ ] ch09 - The Cardano cluster adapter
+- [x] ch09 - The Cardano cluster adapter
 - [ ] ch10 - The cluster monitor CLI and web view
 - [ ] ch11 - Design and tradeoffs
 - [ ] ch12 - Publish

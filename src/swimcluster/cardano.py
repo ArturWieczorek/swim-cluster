@@ -1,0 +1,164 @@
+"""Pointing the failure detector at a real local Cardano testnet.
+
+This is where the generic protocol meets something real. Instead of inventing
+nodes, we discover the four ``cardano-node`` processes that a local
+[cardonnay](https://pypi.org/project/cardonnay/) ``local_fast`` testnet runs
+(``bft1``, ``pool1``, ``pool2``, ``pool3``), check whether each one is up, and
+feed those observations into the very same SWIM failure detector we built.
+
+A fair question: is this SWIM as the paper intends? Not quite, and the course is
+honest about it (see chapter 11). Cardano nodes do not speak our protocol, so we
+cannot exchange SWIM pings with them. What we reuse is the failure detector's
+*state machine*: ALIVE, a timed SUSPECT, then DEAD, with recovery. We observe
+each node directly (a TCP connection to its node-to-node port) and report the
+result with `report_reachable` / `report_unreachable`. The detector's suspicion
+timer does the rest. Gossip and indirect probes are simply unused here, because a
+single monitor observes every node from one vantage point.
+
+Two things live in this module, both pure and testable:
+
+- `discover`: read a cardonnay state directory and return the nodes it describes.
+- `CardanoMonitor`: hold those nodes, poll their liveness through an injected
+  prober, and expose the membership as snapshots for the dashboard.
+
+The real TCP probe (actual sockets) lives in ``cardano_probe.py`` and is injected
+in, so everything here stays deterministic under test.
+"""
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from swimcluster.clock import Clock
+from swimcluster.detector import FailureDetector
+from swimcluster.membership import Address, Member, Membership
+from swimcluster.messages import Message
+
+_PORT_RE = re.compile(r"--port\s+(\d+)")
+_HOST_RE = re.compile(r"--host-addr\s+(\S+)")
+_PROMETHEUS_RE = re.compile(r"PrometheusSimple\s+(\S+)\s+(\d+)")
+
+# The address the monitor advertises as itself. It is never one of the observed
+# nodes, and it is hidden from snapshots.
+_OBSERVER: Address = ("cardano-monitor", 0)
+
+
+@dataclass(frozen=True)
+class CardanoNode:
+    """One discovered cardano-node process."""
+
+    name: str
+    host: str
+    n2n_port: int
+    prometheus_port: int | None = None
+
+    @property
+    def address(self) -> Address:
+        """The node-to-node address, used as this node's identity in SWIM."""
+        return (self.host, self.n2n_port)
+
+
+# A liveness check: given a node, is it up? Injected so tests can fake it.
+Prober = Callable[[CardanoNode], bool]
+
+
+def discover(state_dir: Path) -> list[CardanoNode]:
+    """Find the cardano-node processes described by a cardonnay state directory.
+
+    For each ``config-<name>.json`` with a matching ``cardano-node-<name>`` run
+    script, we read the node-to-node host and port from the run script and the
+    Prometheus port from the config. Nodes are returned sorted by name.
+    """
+    if not state_dir.is_dir():
+        msg = f"cluster state directory not found: {state_dir}"
+        raise FileNotFoundError(msg)
+
+    nodes: list[CardanoNode] = []
+    for config_path in sorted(state_dir.glob("config-*.json")):
+        name = config_path.stem[len("config-") :]
+        run_script = state_dir / f"cardano-node-{name}"
+        if not run_script.exists():
+            continue
+        run_text = run_script.read_text()
+        host_match = _HOST_RE.search(run_text)
+        port_match = _PORT_RE.search(run_text)
+        if host_match is None or port_match is None:
+            continue
+        prometheus_match = _PROMETHEUS_RE.search(config_path.read_text())
+        nodes.append(
+            CardanoNode(
+                name=name,
+                host=host_match.group(1),
+                n2n_port=int(port_match.group(1)),
+                prometheus_port=(int(prometheus_match.group(2)) if prometheus_match else None),
+            )
+        )
+    return nodes
+
+
+class _NullTransport:
+    """A transport that discards messages.
+
+    The monitor drives the detector purely through direct observations, which
+    never send anything, so a real socket would be dead weight. This satisfies
+    the detector's `Transport` dependency and does nothing.
+    """
+
+    def send(self, dest: Address, message: Message) -> None:
+        return None
+
+
+class CardanoMonitor:
+    """Watches a set of Cardano nodes and reports their health as membership.
+
+    Parameters:
+        nodes: the nodes to watch (from `discover`).
+        prober: a liveness check; returns True if a node is up.
+        clock: the source of time for the suspicion timer.
+        suspicion_timeout: how long an unreachable node stays SUSPECT before it
+            is declared DEAD.
+    """
+
+    def __init__(
+        self,
+        nodes: list[CardanoNode],
+        prober: Prober,
+        clock: Clock,
+        *,
+        suspicion_timeout: float = 3.0,
+    ) -> None:
+        self._nodes = nodes
+        self._by_address = {node.address: node for node in nodes}
+        self._prober = prober
+        self._membership = Membership(_OBSERVER)
+        self._detector = FailureDetector(
+            _OBSERVER,
+            self._membership,
+            _NullTransport(),
+            clock,
+            suspicion_timeout=suspicion_timeout,
+        )
+
+    def poll(self) -> None:
+        """Check every node once and advance the detector's suspicion timers."""
+        for node in self._nodes:
+            if self._prober(node):
+                self._detector.report_reachable(node.address)
+            else:
+                self._detector.report_unreachable(node.address)
+        self._detector.check()
+
+    def members(self) -> list[Member]:
+        """The current view of the nodes, without the synthetic observer."""
+        return [m for m in self._membership.members() if m.address != _OBSERVER]
+
+    def snapshot(self) -> list[Member]:
+        """Poll, then report: the source interface the dashboard consumes."""
+        self.poll()
+        return self.members()
+
+    def name_of(self, address: Address) -> str:
+        """The friendly node name for an address, for the dashboard."""
+        node = self._by_address.get(address)
+        return node.name if node is not None else f"{address[0]}:{address[1]}"

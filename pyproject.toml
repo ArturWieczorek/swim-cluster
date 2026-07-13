@@ -95,6 +95,7 @@ omit = [
     "src/swimcluster/udp.py",  # opens a real UDP socket (see tests/test_udp.py)
     "src/swimcluster/agent.py",  # threads + socket (see tests/test_agent.py)
     "src/swimcluster/tui.py",  # clears the screen and loops on a timer
+    "src/swimcluster/cardano_probe.py",  # real TCP / HTTP checks (see tests/test_cardano_live.py)
 ]
 
 [tool.coverage.report]

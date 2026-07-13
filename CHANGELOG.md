@@ -36,3 +36,7 @@ one git tag per course chapter (`ch00`, `ch01`, ...).
 - ch08 - Live terminal visualization: `events.diff` derives join/suspect/recover/
   die/leave events from consecutive snapshots, `Dashboard` renders a coloured
   member table plus an event log, and `tui.run` drives the live redraw loop.
+- ch09 - The Cardano cluster adapter: `discover` reads a cardonnay state
+  directory into `CardanoNode`s, and `CardanoMonitor` drives the detector's
+  suspicion state machine from real TCP liveness checks (`cardano_probe`). New
+  `report_reachable` / `report_unreachable` detector methods.
