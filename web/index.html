@@ -99,6 +99,7 @@
         const fmt = (v) => (v === null || v === undefined ? "-" : v);
         html +=
           '<div class="metrics">' +
+          "epoch <b>" + fmt(r.epoch) + "</b> &middot; " +
           "block <b>" + fmt(r.block_no) + "</b> &middot; " +
           "peers <b>" + fmt(r.peers) + "</b> &middot; " +
           "mempool <b>" + fmt(r.mempool_txs) + "</b></div>";

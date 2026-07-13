@@ -38,6 +38,7 @@ class NodeMetrics:
     """A raw reading of a node's progress metrics. Any field may be None."""
 
     block_no: int | None = None
+    epoch: int | None = None
     peers: int | None = None
     mempool_txs: int | None = None
 
@@ -50,6 +51,7 @@ class NodeStats:
     peers: int | None
     mempool_txs: int | None
     stalled: bool
+    epoch: int | None = None
 
 
 class HealthTracker:
@@ -72,6 +74,7 @@ class HealthTracker:
         stalled = self._is_stalled(address, metrics.block_no)
         return NodeStats(
             block_no=metrics.block_no,
+            epoch=metrics.epoch,
             peers=metrics.peers,
             mempool_txs=metrics.mempool_txs,
             stalled=stalled,

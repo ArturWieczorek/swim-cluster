@@ -13,7 +13,7 @@ and yet be stuck: not applying new blocks, silently falling behind the chain.
 Liveness alone cannot see that, because from the network the node looks fine.
 
 This chapter adds the missing signal. Each node already publishes a page of
-metrics; we read three of the most useful ones and watch whether the node is
+metrics; we read a few of the most useful ones and watch whether the node is
 actually progressing.
 
 ## Do we need to enable anything? No.
@@ -25,14 +25,16 @@ Confirmed against a running node, the names are:
 
 - `cardano_node_metrics_blockNum_int` - the current block height (chain
   progress).
+- `cardano_node_metrics_epoch_int` - the current epoch.
 - `cardano_node_metrics_peerSelection_ActivePeers_int` - active (hot) peer
   connections (networking health).
 - `cardano_node_metrics_txsInMempool_int` - transactions waiting in the mempool
   (load and back-pressure).
 
 The same page also carries `slotNum`, `mempoolBytes`, `txsProcessedNum`, density,
-epoch, and forge/served counters, so extending this later is just a matter of
-reading another line. If a metric you want ever is missing, that is a node
+and forge/served counters, so extending this later is just a matter of reading
+another line. (Epoch was added exactly that way, as a one-field change, after the
+first cut of this chapter.) If a metric you want ever is missing, that is a node
 tracing-config question (the node's `TraceOptions` / legacy tracers), not a
 change to this project; but for the common, valuable metrics, nothing needs
 enabling.
@@ -41,9 +43,10 @@ enabling.
 
 Two small records keep this tidy and easy to extend (`health.py`):
 
-- `NodeMetrics` is a **raw reading**: `block_no`, `peers`, `mempool_txs`, each
-  optional in case the scrape failed. To add a metric later, you add one field
-  here and one line where it is scraped. That is the whole extension cost.
+- `NodeMetrics` is a **raw reading**: `block_no`, `epoch`, `peers`,
+  `mempool_txs`, each optional in case the scrape failed. To add a metric later,
+  you add one field here and one line where it is scraped. That is the whole
+  extension cost.
 - `NodeStats` is what the dashboard **shows**: those same numbers plus a derived
   `stalled` flag.
 
@@ -69,9 +72,9 @@ not want metrics:
   reachable nodes and forgets them for unreachable ones, exposing the result via
   `stats_of(address)`. With no reader, `stats_of` simply returns `None`.
 - `Dashboard` and `report.to_records` take an optional `stats_of`. When present,
-  the terminal appends `block N  peers M  mempool T` (and a yellow `STALLED` tag)
-  to each line, and the web records gain `block_no`, `peers`, `mempool_txs`, and
-  `stalled` fields.
+  the terminal appends `epoch E  block N  peers M  mempool T` (and a yellow
+  `STALLED` tag) to each line, and the web records gain `block_no`, `epoch`,
+  `peers`, `mempool_txs`, and `stalled` fields.
 - `cardano_probe.node_metrics` is the real scraper: one HTTP fetch of the whole
   metrics page, parsed into the three numbers. It is injected in, so it stays out
   of the coverage gate while the tracker and shaping stay fully tested.

@@ -39,6 +39,7 @@ def to_records(
         if stats_of is not None:
             stats = stats_of(member.address)
             record["block_no"] = stats.block_no if stats else None
+            record["epoch"] = stats.epoch if stats else None
             record["peers"] = stats.peers if stats else None
             record["mempool_txs"] = stats.mempool_txs if stats else None
             record["stalled"] = stats.stalled if stats else False

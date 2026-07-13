@@ -36,9 +36,10 @@ def test_states_are_rendered_as_their_lowercase_names() -> None:
 
 
 def test_stats_add_metric_fields_when_provided() -> None:
-    stats = {A: NodeStats(block_no=42, peers=3, mempool_txs=1, stalled=True)}
+    stats = {A: NodeStats(block_no=42, peers=3, mempool_txs=1, stalled=True, epoch=9)}
     records = to_records([m(A, MemberState.ALIVE)], name_of, lambda addr: stats.get(addr))
     assert records[0]["block_no"] == 42
+    assert records[0]["epoch"] == 9
     assert records[0]["peers"] == 3
     assert records[0]["mempool_txs"] == 1
     assert records[0]["stalled"] is True

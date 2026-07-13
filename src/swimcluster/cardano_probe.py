@@ -26,6 +26,7 @@ _SCRAPE_TIMEOUT = 1.0
 # The Prometheus metric names a cardano-node exposes, confirmed against a running
 # local_fast node. These are published by default; no extra tracer config needed.
 _BLOCK_METRIC = "cardano_node_metrics_blockNum_int"
+_EPOCH_METRIC = "cardano_node_metrics_epoch_int"
 _PEERS_METRIC = "cardano_node_metrics_peerSelection_ActivePeers_int"
 _MEMPOOL_METRIC = "cardano_node_metrics_txsInMempool_int"
 
@@ -82,6 +83,7 @@ def node_metrics(node: CardanoNode) -> NodeMetrics:
 
     return NodeMetrics(
         block_no=as_int(_BLOCK_METRIC),
+        epoch=as_int(_EPOCH_METRIC),
         peers=as_int(_PEERS_METRIC),
         mempool_txs=as_int(_MEMPOOL_METRIC),
     )

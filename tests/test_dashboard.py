@@ -83,10 +83,11 @@ class TestRendering:
 
 class TestMetricsSuffix:
     def test_metrics_and_the_stalled_tag_are_shown(self) -> None:
-        stats = {A: NodeStats(block_no=5, peers=3, mempool_txs=2, stalled=True)}
+        stats = {A: NodeStats(block_no=5, peers=3, mempool_txs=2, stalled=True, epoch=9)}
         d = Dashboard(use_color=False, stats_of=lambda addr: stats.get(addr))
         d.update([m(A, MemberState.ALIVE)])
         frame = d.render()
+        assert "epoch 9" in frame
         assert "block 5" in frame
         assert "peers 3" in frame
         assert "mempool 2" in frame

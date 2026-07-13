@@ -7,14 +7,17 @@ from swimcluster.membership import Address
 A: Address = ("127.0.0.1", 23000)
 
 
-def reading(block: int | None, peers: int | None = 3, mempool: int | None = 0) -> NodeMetrics:
-    return NodeMetrics(block_no=block, peers=peers, mempool_txs=mempool)
+def reading(
+    block: int | None, peers: int | None = 3, mempool: int | None = 0, epoch: int | None = 5
+) -> NodeMetrics:
+    return NodeMetrics(block_no=block, epoch=epoch, peers=peers, mempool_txs=mempool)
 
 
 class TestPassingThroughMetrics:
     def test_the_raw_numbers_are_carried_into_the_stats(self) -> None:
-        stats = HealthTracker(FakeClock()).observe(A, reading(100, peers=5, mempool=7))
+        stats = HealthTracker(FakeClock()).observe(A, reading(100, peers=5, mempool=7, epoch=9))
         assert stats.block_no == 100
+        assert stats.epoch == 9
         assert stats.peers == 5
         assert stats.mempool_txs == 7
 

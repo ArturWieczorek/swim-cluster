@@ -116,6 +116,8 @@ class Dashboard:
         if stats is None:
             return ""
         parts = []
+        if stats.epoch is not None:
+            parts.append(f"epoch {stats.epoch}")
         if stats.block_no is not None:
             parts.append(f"block {stats.block_no}")
         if stats.peers is not None:
