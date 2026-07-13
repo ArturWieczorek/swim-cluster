@@ -18,6 +18,7 @@ from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from swimcluster.health import NodeStats
 from swimcluster.membership import Address, Member
 from swimcluster.report import to_records
 
@@ -35,6 +36,7 @@ _FALLBACK_PAGE = (
 # is exactly what CardanoMonitor and SwimAgent both provide.
 SnapshotFn = Callable[[], list[Member]]
 NameFn = Callable[[Address], str]
+StatsFn = Callable[[Address], NodeStats | None]
 
 
 def _load_page() -> str:
@@ -48,6 +50,7 @@ def run(
     snapshot: SnapshotFn,
     name_of: NameFn,
     *,
+    stats_of: StatsFn | None = None,
     host: str = "127.0.0.1",
     port: int = 8099,
     interval: float = 1.0,
@@ -80,7 +83,7 @@ def run(
             self.end_headers()
             try:
                 while True:
-                    records = to_records(snapshot(), name_of)
+                    records = to_records(snapshot(), name_of, stats_of)
                     frame = f"data: {json.dumps(records)}\n\n"
                     self.wfile.write(frame.encode("utf-8"))
                     self.wfile.flush()

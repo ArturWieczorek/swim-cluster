@@ -5,6 +5,7 @@ the running event log, the summary counts, and the friendly-name hook.
 """
 
 from swimcluster.dashboard import Dashboard, colorize
+from swimcluster.health import NodeStats
 from swimcluster.membership import Address, Member, MemberState
 
 A: Address = ("10.0.0.2", 7946)
@@ -78,3 +79,25 @@ class TestRendering:
         assert "bft1" in frame
         assert "pool1" in frame
         assert "10.0.0.2" not in frame
+
+
+class TestMetricsSuffix:
+    def test_metrics_and_the_stalled_tag_are_shown(self) -> None:
+        stats = {A: NodeStats(block_no=5, peers=3, mempool_txs=2, stalled=True)}
+        d = Dashboard(use_color=False, stats_of=lambda addr: stats.get(addr))
+        d.update([m(A, MemberState.ALIVE)])
+        frame = d.render()
+        assert "block 5" in frame
+        assert "peers 3" in frame
+        assert "mempool 2" in frame
+        assert "STALLED" in frame
+
+    def test_no_metrics_are_shown_without_a_stats_source(self) -> None:
+        d = Dashboard(use_color=False)
+        d.update([m(A, MemberState.ALIVE)])
+        assert "block" not in d.render()
+
+    def test_a_node_with_no_stats_entry_shows_no_suffix(self) -> None:
+        d = Dashboard(use_color=False, stats_of=lambda _addr: None)
+        d.update([m(A, MemberState.ALIVE)])
+        assert "block" not in d.render()

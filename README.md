@@ -145,6 +145,7 @@ and a matching git tag.
 | ch10 | The cluster monitor CLI and web view |
 | ch11 | Design and tradeoffs |
 | ch12 | Publish |
+| ch13 | Richer node health: block height, peers, mempool |
 
 ## License
 

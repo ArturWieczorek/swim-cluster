@@ -11,6 +11,7 @@ import pytest
 
 from swimcluster.cardano import CardanoMonitor, CardanoNode, _NullTransport, discover
 from swimcluster.clock import FakeClock
+from swimcluster.health import NodeMetrics
 from swimcluster.membership import MemberState
 from swimcluster.messages import Ping
 
@@ -126,6 +127,37 @@ class TestMonitor:
     def test_name_of_falls_back_for_unknown_addresses(self) -> None:
         monitor = CardanoMonitor([BFT1], lambda _node: True, FakeClock())
         assert monitor.name_of(("10.9.9.9", 1234)) == "10.9.9.9:1234"
+
+
+class TestMetrics:
+    def test_metrics_are_collected_when_a_reader_is_given(self) -> None:
+        clock = FakeClock()
+        reader = lambda _node: NodeMetrics(block_no=100, peers=3, mempool_txs=2)  # noqa: E731
+        monitor = CardanoMonitor([POOL1], lambda _node: True, clock, metrics_reader=reader)
+        monitor.poll()
+        stats = monitor.stats_of(POOL1.address)
+        assert stats is not None
+        assert stats.block_no == 100
+        assert stats.peers == 3
+        assert stats.mempool_txs == 2
+
+    def test_metrics_are_dropped_when_a_node_goes_down(self) -> None:
+        up = {"pool1": True}
+        reader = lambda _node: NodeMetrics(block_no=100)  # noqa: E731
+        monitor = CardanoMonitor(
+            [POOL1], lambda node: up[node.name], FakeClock(), metrics_reader=reader
+        )
+        monitor.poll()
+        assert monitor.stats_of(POOL1.address) is not None
+
+        up["pool1"] = False
+        monitor.poll()
+        assert monitor.stats_of(POOL1.address) is None
+
+    def test_without_a_reader_there_are_no_stats(self) -> None:
+        monitor = CardanoMonitor([POOL1], lambda _node: True, FakeClock())
+        monitor.poll()
+        assert monitor.stats_of(POOL1.address) is None
 
 
 class TestNullTransport:

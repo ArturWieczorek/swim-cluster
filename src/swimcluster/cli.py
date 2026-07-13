@@ -17,7 +17,7 @@ from pathlib import Path
 
 from swimcluster import web
 from swimcluster.cardano import CardanoMonitor, discover
-from swimcluster.cardano_probe import tcp_probe
+from swimcluster.cardano_probe import node_metrics, tcp_probe
 from swimcluster.clock import MonotonicClock
 from swimcluster.tui import run as run_terminal
 
@@ -50,6 +50,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="seconds a node stays SUSPECT before being declared DEAD",
     )
     monitor.add_argument(
+        "--stall-after",
+        type=float,
+        default=30.0,
+        help="seconds a reachable node's block height may stay frozen before it is flagged STALLED",
+    )
+    monitor.add_argument(
+        "--no-metrics",
+        action="store_true",
+        help="skip scraping Prometheus metrics (block height, peers, mempool)",
+    )
+    monitor.add_argument(
         "--web", action="store_true", help="serve a browser dashboard instead of the terminal view"
     )
     monitor.add_argument("--web-host", default="127.0.0.1", help="web view bind host")
@@ -74,12 +85,18 @@ def _monitor(args: argparse.Namespace) -> int:
 
     print(f"Watching {len(nodes)} nodes: {', '.join(n.name for n in nodes)}")
     monitor = CardanoMonitor(
-        nodes, tcp_probe, MonotonicClock(), suspicion_timeout=args.suspicion_timeout
+        nodes,
+        tcp_probe,
+        MonotonicClock(),
+        suspicion_timeout=args.suspicion_timeout,
+        metrics_reader=None if args.no_metrics else node_metrics,
+        stall_after=args.stall_after,
     )
     if args.web:
         web.run(
             monitor.snapshot,
             monitor.name_of,
+            stats_of=monitor.stats_of,
             host=args.web_host,
             port=args.web_port,
             interval=args.interval,
@@ -90,5 +107,6 @@ def _monitor(args: argparse.Namespace) -> int:
             title="Cardano cluster (SWIM monitor)",
             interval=args.interval,
             name_of=monitor.name_of,
+            stats_of=monitor.stats_of,
         )
     return 0

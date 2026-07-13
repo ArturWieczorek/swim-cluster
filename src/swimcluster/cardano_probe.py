@@ -18,9 +18,16 @@ import urllib.error
 import urllib.request
 
 from swimcluster.cardano import CardanoNode
+from swimcluster.health import NodeMetrics
 
 _CONNECT_TIMEOUT = 1.0
 _SCRAPE_TIMEOUT = 1.0
+
+# The Prometheus metric names a cardano-node exposes, confirmed against a running
+# local_fast node. These are published by default; no extra tracer config needed.
+_BLOCK_METRIC = "cardano_node_metrics_blockNum_int"
+_PEERS_METRIC = "cardano_node_metrics_peerSelection_ActivePeers_int"
+_MEMPOOL_METRIC = "cardano_node_metrics_txsInMempool_int"
 
 
 def tcp_probe(node: CardanoNode) -> bool:
@@ -32,12 +39,11 @@ def tcp_probe(node: CardanoNode) -> bool:
         return False
 
 
-def prometheus_metric(node: CardanoNode, name: str) -> float | None:
-    """Scrape a single Prometheus counter from the node, or None if unavailable.
+def _fetch_metrics(node: CardanoNode) -> dict[str, float] | None:
+    """Scrape and parse a node's whole Prometheus page into a name -> value map.
 
-    Used by the web view to show, for example, each node's current block height.
-    Prometheus text format is one ``metric_name value`` per line, so we scan for
-    the line whose first token matches ``name``.
+    Prometheus text format is one ``metric_name value`` per line. Returns None if
+    the node has no Prometheus port or the scrape fails (down, refused, timeout).
     """
     if node.prometheus_port is None:
         return None
@@ -47,13 +53,35 @@ def prometheus_metric(node: CardanoNode, name: str) -> float | None:
             body = response.read().decode("utf-8", errors="replace")
     except (urllib.error.URLError, OSError):
         return None
+    values: dict[str, float] = {}
     for line in body.splitlines():
         if line.startswith("#"):
             continue
         parts = line.split()
-        if len(parts) >= 2 and parts[0] == name:
+        if len(parts) >= 2:
             try:
-                return float(parts[1])
+                values[parts[0]] = float(parts[1])
             except ValueError:
-                return None
-    return None
+                continue
+    return values
+
+
+def node_metrics(node: CardanoNode) -> NodeMetrics:
+    """Read a node's block height, active peers, and mempool size in one scrape.
+
+    Any metric that is missing (or the whole scrape, if the node is down) comes
+    back as None, which the health tracker treats as "unknown, not stalled".
+    """
+    values = _fetch_metrics(node)
+    if values is None:
+        return NodeMetrics()
+
+    def as_int(name: str) -> int | None:
+        value = values.get(name)
+        return int(value) if value is not None else None
+
+    return NodeMetrics(
+        block_no=as_int(_BLOCK_METRIC),
+        peers=as_int(_PEERS_METRIC),
+        mempool_txs=as_int(_MEMPOOL_METRIC),
+    )

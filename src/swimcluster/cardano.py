@@ -32,6 +32,7 @@ from pathlib import Path
 
 from swimcluster.clock import Clock
 from swimcluster.detector import FailureDetector
+from swimcluster.health import HealthTracker, NodeMetrics, NodeStats
 from swimcluster.membership import Address, Member, Membership
 from swimcluster.messages import Message
 
@@ -61,6 +62,10 @@ class CardanoNode:
 
 # A liveness check: given a node, is it up? Injected so tests can fake it.
 Prober = Callable[[CardanoNode], bool]
+
+# An optional metrics read: given a node, its current `NodeMetrics`. Injected,
+# so tests use a fake and the gate stays honest.
+MetricsReader = Callable[[CardanoNode], NodeMetrics]
 
 
 def discover(state_dir: Path) -> list[CardanoNode]:
@@ -118,6 +123,10 @@ class CardanoMonitor:
         clock: the source of time for the suspicion timer.
         suspicion_timeout: how long an unreachable node stays SUSPECT before it
             is declared DEAD.
+        metrics_reader: optional read of (block height, active peers) per node.
+            When given, the monitor also tracks progress and flags stalled nodes.
+        stall_after: seconds a reachable node's block height may stay frozen
+            before it is flagged as stalled.
     """
 
     def __init__(
@@ -127,10 +136,15 @@ class CardanoMonitor:
         clock: Clock,
         *,
         suspicion_timeout: float = 3.0,
+        metrics_reader: MetricsReader | None = None,
+        stall_after: float = 30.0,
     ) -> None:
         self._nodes = nodes
         self._by_address = {node.address: node for node in nodes}
         self._prober = prober
+        self._metrics_reader = metrics_reader
+        self._health = HealthTracker(clock, stall_after=stall_after)
+        self._stats: dict[Address, NodeStats] = {}
         self._membership = Membership(_OBSERVER)
         self._detector = FailureDetector(
             _OBSERVER,
@@ -141,13 +155,31 @@ class CardanoMonitor:
         )
 
     def poll(self) -> None:
-        """Check every node once and advance the detector's suspicion timers."""
+        """Check every node once, collect metrics, and advance suspicion timers."""
         for node in self._nodes:
             if self._prober(node):
                 self._detector.report_reachable(node.address)
+                self._read_metrics(node)
             else:
                 self._detector.report_unreachable(node.address)
+                self._drop_metrics(node)
         self._detector.check()
+
+    def _read_metrics(self, node: CardanoNode) -> None:
+        if self._metrics_reader is None:
+            return
+        metrics = self._metrics_reader(node)
+        self._stats[node.address] = self._health.observe(node.address, metrics)
+
+    def _drop_metrics(self, node: CardanoNode) -> None:
+        if self._metrics_reader is None:
+            return
+        self._health.forget(node.address)
+        self._stats.pop(node.address, None)
+
+    def stats_of(self, address: Address) -> NodeStats | None:
+        """The latest progress metrics for a node, or None if not collected."""
+        return self._stats.get(address)
 
     def members(self) -> list[Member]:
         """The current view of the nodes, without the synthetic observer."""

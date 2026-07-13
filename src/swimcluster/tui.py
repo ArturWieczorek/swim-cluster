@@ -17,6 +17,7 @@ from collections.abc import Callable
 from typing import Protocol, TextIO
 
 from swimcluster.dashboard import Dashboard
+from swimcluster.health import NodeStats
 from swimcluster.membership import Address, Member
 
 # ANSI: clear the whole screen and move the cursor to the top-left.
@@ -35,10 +36,11 @@ def run(
     title: str = "SWIM cluster",
     interval: float = 1.0,
     name_of: Callable[[Address], str] | None = None,
+    stats_of: Callable[[Address], NodeStats | None] | None = None,
     stream: TextIO = sys.stdout,
 ) -> None:
     """Draw the cluster live until the user presses Ctrl-C."""
-    dashboard = Dashboard(title, name_of=name_of)
+    dashboard = Dashboard(title, name_of=name_of, stats_of=stats_of)
     try:
         while True:
             dashboard.update(source.snapshot())

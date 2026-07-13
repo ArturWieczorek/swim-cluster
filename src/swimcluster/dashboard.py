@@ -15,6 +15,7 @@ from collections import deque
 from collections.abc import Callable
 
 from swimcluster.events import Event, diff
+from swimcluster.health import NodeStats
 from swimcluster.membership import Address, Member, MemberState
 
 # ANSI colour codes, one per state. Used only when colour is enabled.
@@ -48,6 +49,9 @@ class Dashboard:
         name_of: optional function mapping an address to a friendly name. The
             Cardano monitor (chapter 09) uses this to show ``pool2`` instead of
             ``127.0.0.1:23010``.
+        stats_of: optional function returning per-node health metrics (block
+            height, peers, stalled), shown after each member's state. The Cardano
+            monitor (chapter 13) provides this.
     """
 
     def __init__(
@@ -57,10 +61,12 @@ class Dashboard:
         use_color: bool = True,
         log_size: int = 10,
         name_of: Callable[[Address], str] | None = None,
+        stats_of: Callable[[Address], NodeStats | None] | None = None,
     ) -> None:
         self._title = title
         self._use_color = use_color
         self._name_of = name_of if name_of is not None else _default_name
+        self._stats_of = stats_of
         self._members: list[Member] = []
         self._log: deque[Event] = deque(maxlen=log_size)
 
@@ -98,8 +104,29 @@ class Dashboard:
             state = colorize(
                 member.state.value.upper().ljust(7), member.state, enabled=self._use_color
             )
-            lines.append(f"  {name}  {state}  inc {member.incarnation}")
+            line = f"  {name}  {state}  inc {member.incarnation}"
+            lines.append(line + self._stats_suffix(member.address))
         return lines
+
+    def _stats_suffix(self, address: Address) -> str:
+        """The metrics tail for a member line, or empty if no metrics are tracked."""
+        if self._stats_of is None:
+            return ""
+        stats = self._stats_of(address)
+        if stats is None:
+            return ""
+        parts = []
+        if stats.block_no is not None:
+            parts.append(f"block {stats.block_no}")
+        if stats.peers is not None:
+            parts.append(f"peers {stats.peers}")
+        if stats.mempool_txs is not None:
+            parts.append(f"mempool {stats.mempool_txs}")
+        suffix = "  " + "  ".join(parts) if parts else ""
+        if stats.stalled:
+            # STALLED is a warning, so it borrows the SUSPECT colour.
+            suffix += "  " + colorize("STALLED", MemberState.SUSPECT, enabled=self._use_color)
+        return suffix
 
     def _summary_line(self) -> str:
         tally = self.counts()

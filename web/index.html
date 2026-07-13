@@ -31,6 +31,12 @@
   .node .name { font-size: 15px; font-weight: 600; }
   .node .addr { color: var(--muted); font-size: 12px; margin: 4px 0 10px; }
   .node .state { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .node .metrics { color: var(--muted); font-size: 12px; margin-top: 8px; line-height: 1.5; }
+  .node .metrics b { color: var(--text); font-weight: 600; }
+  .badge { display:inline-block; margin-top:8px; padding:2px 7px; border-radius:4px;
+    font-size:11px; text-transform:uppercase; letter-spacing:.04em;
+    background:var(--suspect); color:#0e1116; font-weight:700; }
+  .node.stalled { border-left-color: var(--suspect); }
   .node.alive   { border-left-color: var(--alive); }
   .node.suspect { border-left-color: var(--suspect); }
   .node.dead    { border-left-color: var(--dead); opacity: .55; }
@@ -82,12 +88,23 @@
       current[r.name] = r.state;
 
       const card = document.createElement("div");
-      card.className = "node " + r.state;
-      card.innerHTML =
+      card.className = "node " + r.state + (r.stalled ? " stalled" : "");
+      let html =
         '<div class="name">' + r.name + "</div>" +
         '<div class="addr">' + r.address + "</div>" +
         '<div class="state"><span class="dot"></span>' + r.state +
         " &middot; inc " + r.incarnation + "</div>";
+      // Metrics are present only when the monitor is scraping them.
+      if (r.block_no !== undefined) {
+        const fmt = (v) => (v === null || v === undefined ? "-" : v);
+        html +=
+          '<div class="metrics">' +
+          "block <b>" + fmt(r.block_no) + "</b> &middot; " +
+          "peers <b>" + fmt(r.peers) + "</b> &middot; " +
+          "mempool <b>" + fmt(r.mempool_txs) + "</b></div>";
+        if (r.stalled) html += '<span class="badge">stalled</span>';
+      }
+      card.innerHTML = html;
       nodesEl.appendChild(card);
 
       // Diff against the previous frame to log notable changes.

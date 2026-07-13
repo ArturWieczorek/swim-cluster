@@ -4,6 +4,17 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 one git tag per course chapter (`ch00`, `ch01`, ...).
 
+## [Unreleased]
+
+### Added
+
+- ch13 - Richer node health: read each node's block height, active peers, and
+  mempool size from Prometheus (`health.NodeMetrics` / `NodeStats` /
+  `HealthTracker`, `cardano_probe.node_metrics`), show them in the terminal and
+  web views, and flag a reachable node whose block height has frozen as STALLED.
+  Layered on top of the untouched SWIM state machine; `--stall-after` /
+  `--no-metrics` CLI flags.
+
 ## [0.1.0] - 2026-07-13
 
 First release: the complete course, chapters 00 through 12. A full SWIM
