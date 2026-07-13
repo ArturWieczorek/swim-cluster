@@ -18,3 +18,6 @@ one git tag per course chapter (`ch00`, `ch01`, ...).
   (`MonotonicClock`, `FakeClock`), `Ping`/`Ack` messages, a `Transport`
   protocol, and `FailureDetector` that pings one peer per period and marks a
   silent peer SUSPECT. Shared `FakeTransport` test support.
+- ch03 - Indirect probes: the `PingReq` message and a two-stage probe timeout,
+  so a peer that misses our direct ping is re-probed through `k` relay peers
+  before being suspected, cutting false positives.

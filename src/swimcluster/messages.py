@@ -31,5 +31,20 @@ class Ack:
     source: Address
 
 
+@dataclass(frozen=True)
+class PingReq:
+    """An indirect probe: "please ping ``target`` for me and relay its reply".
+
+    Sent by a node whose direct ping went unanswered, to a few other peers who
+    might still be able to reach the target. ``seq`` is the sender's own probe
+    sequence number, so that a relayed ack can be matched back to the probe that
+    asked for it.
+    """
+
+    seq: int
+    source: Address
+    target: Address
+
+
 # The set of things that can travel between nodes. It grows in later chapters.
-Message = Ping | Ack
+Message = Ping | Ack | PingReq

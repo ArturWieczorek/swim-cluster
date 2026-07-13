@@ -1,27 +1,41 @@
 """The failure detector: the loop that decides who is still alive.
 
-This is the engine of SWIM. In this chapter it does the simplest useful thing,
-called a **direct probe**:
+This is the engine of SWIM. Chapter 02 built the **direct probe**: ping one peer
+per period, and if it does not answer, mark it SUSPECT. This chapter adds the
+step that makes SWIM robust to a single unreliable link, the **indirect probe**,
+also called ``ping-req``.
 
-- Once per **protocol period** (a fixed interval, say one second), pick one peer
-  and send it a `Ping`.
-- If that peer sends back an `Ack` in time, it is alive. Good.
-- If no `Ack` arrives before the probe times out, we treat the peer as failed
-  and mark it `SUSPECT`.
+The failure of a single direct ping is weak evidence. Maybe the target is down;
+but maybe the one network path between us and it just dropped a packet. Before we
+condemn it, we ask a few other peers to try reaching it for us:
 
-Two design choices make this testable and forward-compatible:
+```
+   period starts
+     |
+     |  send Ping to target
+     v
+   wait probe_timeout
+     |
+     +-- got Ack?  -> alive, done
+     |
+     |  no Ack:  pick k other peers, send each a PingReq("ping target for me")
+     v
+   wait for the rest of the period
+     |
+     +-- any relay reports an Ack?  -> alive, done
+     |
+     |  still nothing from anyone
+     v
+   mark target SUSPECT
+```
 
-- **Time is injected.** The detector reads the clock we give it and never sleeps.
-  A test advances a `FakeClock` to make a probe time out on demand.
-- **The work is split into three small methods**: `tick` starts a period,
-  `check` resolves any timed-out probe, and `receive` handles an incoming
-  message. The running agent in chapter 07 will call these; the tests call them
-  directly.
+If the target is reachable from *any* of us, it survives. Only when it is
+unreachable from the prober and from k independent helpers do we suspect it. That
+is a much stronger signal than one lost packet.
 
-Peers are probed **round-robin over a randomized order**: we shuffle the list of
-peers once, probe each in turn, and reshuffle when the list is exhausted. This
-spreads probes evenly while staying unpredictable, which matters once faults are
-adversarial.
+Two design choices, as before, keep this testable and forward-compatible: time
+is injected (the detector never sleeps), and the work is split into `tick`,
+`check`, and `receive` so tests and the running agent can drive it step by step.
 """
 
 import random
@@ -29,18 +43,25 @@ from dataclasses import dataclass
 
 from swimcluster.clock import Clock
 from swimcluster.membership import Address, Member, Membership, MemberState
-from swimcluster.messages import Ack, Message, Ping
+from swimcluster.messages import Ack, Message, Ping, PingReq
 from swimcluster.transport import Transport
 
 
 @dataclass
 class _Probe:
-    """Bookkeeping for the one probe in flight during a period."""
+    """Bookkeeping for the one probe in flight during a period.
+
+    A probe has two deadlines: ``direct_deadline`` is when we give up on the
+    direct ping and fan out indirect ones; ``expire`` is the end of the period,
+    when, if still unanswered, the target is suspected.
+    """
 
     seq: int
     target: Address
-    deadline: float
+    direct_deadline: float
+    expire: float
     acked: bool = False
+    indirect_sent: bool = False
 
 
 class FailureDetector:
@@ -52,10 +73,11 @@ class FailureDetector:
         transport: how to send messages out.
         clock: the source of time.
         period: seconds between the start of one probe and the next.
-        probe_timeout: how long to wait for a direct ack before giving up. Must
-            be no longer than the period.
-        rng: the randomness used to shuffle probe order. Pass a seeded
-            ``random.Random`` in tests for reproducibility.
+        probe_timeout: how long to wait for a direct ack before falling back to
+            indirect probes. Must be no longer than the period.
+        indirect_probes: how many peers to ask for help (the ``k`` in ping-req).
+        rng: the randomness used to shuffle probe order and pick relays. Pass a
+            seeded ``random.Random`` in tests for reproducibility.
     """
 
     def __init__(
@@ -67,6 +89,7 @@ class FailureDetector:
         *,
         period: float = 1.0,
         probe_timeout: float = 0.3,
+        indirect_probes: int = 3,
         rng: random.Random | None = None,
     ) -> None:
         if probe_timeout > period:
@@ -78,10 +101,14 @@ class FailureDetector:
         self._clock = clock
         self._period = period
         self._probe_timeout = probe_timeout
+        self._indirect_probes = indirect_probes
         self._rng = rng if rng is not None else random.Random()
         self._seq = 0
         self._probe: _Probe | None = None
         self._order: list[Address] = []
+        # Relays we are running on behalf of others: the ping seq we sent to a
+        # target maps to (origin, origin_seq, target) so we can forward the ack.
+        self._relays: dict[int, tuple[Address, int, Address]] = {}
 
     def tick(self) -> None:
         """Begin a new protocol period: resolve the last probe, start a new one."""
@@ -92,27 +119,67 @@ class FailureDetector:
             return
         self._seq += 1
         now = self._clock.now()
-        self._probe = _Probe(seq=self._seq, target=target, deadline=now + self._probe_timeout)
+        self._probe = _Probe(
+            seq=self._seq,
+            target=target,
+            direct_deadline=now + self._probe_timeout,
+            expire=now + self._period,
+        )
         self._transport.send(target, Ping(seq=self._seq, source=self._me))
 
     def check(self) -> None:
-        """Resolve the in-flight probe if its deadline has passed with no ack."""
+        """Advance the in-flight probe: fan out indirect probes, or suspect."""
         probe = self._probe
         if probe is None or probe.acked:
             return
-        if self._clock.now() >= probe.deadline:
+        now = self._clock.now()
+        if not probe.indirect_sent and now >= probe.direct_deadline:
+            self._begin_indirect(probe)
+        elif now >= probe.expire:
             self._suspect(probe.target)
             self._probe = None
 
     def receive(self, message: Message) -> None:
-        """Handle one incoming message: answer pings, resolve our own probe."""
+        """Handle one incoming message: answer probes, relay, resolve our own."""
         if isinstance(message, Ping):
             self._transport.send(message.source, Ack(seq=message.seq, source=self._me))
+        elif isinstance(message, PingReq):
+            self._relay(message)
         elif isinstance(message, Ack):
-            probe = self._probe
-            if probe is not None and message.seq == probe.seq:
-                probe.acked = True
-                self._probe = None
+            self._handle_ack(message)
+
+    def _begin_indirect(self, probe: _Probe) -> None:
+        """The direct ping timed out. Ask k peers to probe the target for us."""
+        relays = self._pick_relays(probe.target)
+        if not relays:
+            # Nobody can help. There is nothing to wait for, so suspect now.
+            self._suspect(probe.target)
+            self._probe = None
+            return
+        probe.indirect_sent = True
+        for relay in relays:
+            self._transport.send(
+                relay, PingReq(seq=probe.seq, source=self._me, target=probe.target)
+            )
+
+    def _relay(self, request: PingReq) -> None:
+        """Act as a helper: ping the request's target on the origin's behalf."""
+        self._seq += 1
+        relay_seq = self._seq
+        self._relays[relay_seq] = (request.source, request.seq, request.target)
+        self._transport.send(request.target, Ping(seq=relay_seq, source=self._me))
+
+    def _handle_ack(self, ack: Ack) -> None:
+        """An ack landed: it answers our probe, or a probe we relayed for someone."""
+        probe = self._probe
+        if probe is not None and ack.seq == probe.seq:
+            probe.acked = True
+            self._probe = None
+            return
+        origin = self._relays.pop(ack.seq, None)
+        if origin is not None:
+            source, origin_seq, target = origin
+            self._transport.send(source, Ack(seq=origin_seq, source=target))
 
     def _next_target(self) -> Address | None:
         """Pick the next peer to probe, round-robin over a randomized order."""
@@ -126,6 +193,14 @@ class FailureDetector:
             self._order = list(others)
             self._rng.shuffle(self._order)
         return self._order.pop(0)
+
+    def _pick_relays(self, target: Address) -> list[Address]:
+        """Choose up to k reachable peers, other than the target, to help probe."""
+        candidates = [m.address for m in self._membership.alive_others() if m.address != target]
+        if not candidates:
+            return []
+        k = min(self._indirect_probes, len(candidates))
+        return self._rng.sample(candidates, k)
 
     def _suspect(self, target: Address) -> None:
         """Mark a peer SUSPECT if we currently believe it is alive."""

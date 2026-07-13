@@ -60,7 +60,9 @@ def make_detector(
     clock: Clock,
     *,
     seed: int = 0,
-    **kwargs: float,
+    period: float = 1.0,
+    probe_timeout: float = 0.3,
+    indirect_probes: int = 3,
 ) -> FailureDetector:
     """A detector wired to the given membership, with a seeded, reproducible rng."""
     return FailureDetector(
@@ -68,6 +70,8 @@ def make_detector(
         membership,
         transport,
         clock,
+        period=period,
+        probe_timeout=probe_timeout,
+        indirect_probes=indirect_probes,
         rng=random.Random(seed),
-        **kwargs,
     )
