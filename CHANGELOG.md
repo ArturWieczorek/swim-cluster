@@ -40,3 +40,7 @@ one git tag per course chapter (`ch00`, `ch01`, ...).
   directory into `CardanoNode`s, and `CardanoMonitor` drives the detector's
   suspicion state machine from real TCP liveness checks (`cardano_probe`). New
   `report_reachable` / `report_unreachable` detector methods.
+- ch10 - The monitor CLI and web view: `swim-cluster monitor` discovers a live
+  testnet and shows it in the terminal or, with `--web`, a self-contained
+  Server-Sent-Events browser dashboard (`web.py`, `web/index.html`). Pure record
+  shaping in `report.py`.

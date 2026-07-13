@@ -96,6 +96,8 @@ omit = [
     "src/swimcluster/agent.py",  # threads + socket (see tests/test_agent.py)
     "src/swimcluster/tui.py",  # clears the screen and loops on a timer
     "src/swimcluster/cardano_probe.py",  # real TCP / HTTP checks (see tests/test_cardano_live.py)
+    "src/swimcluster/web.py",  # runs an HTTP + SSE server
+    "src/swimcluster/cli.py",  # argument wiring and process entry point
 ]
 
 [tool.coverage.report]

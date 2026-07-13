@@ -1,0 +1,94 @@
+"""The command-line entry point: ``swim-cluster monitor``.
+
+This ties the whole project together. It discovers a running local Cardano
+testnet, builds a `CardanoMonitor` that health-checks it with the real TCP probe
+and a real clock, and then shows the result live, either in the terminal or in a
+browser.
+
+It is pure wiring: parse arguments, assemble the pieces built in earlier
+chapters, and hand off to the terminal loop or the web server. Both of those, and
+this dispatcher, touch the outside world, so the module is excluded from the
+coverage gate. Its argument parser is still checked for correctness by a test.
+"""
+
+import argparse
+import getpass
+from pathlib import Path
+
+from swimcluster import web
+from swimcluster.cardano import CardanoMonitor, discover
+from swimcluster.cardano_probe import tcp_probe
+from swimcluster.clock import MonotonicClock
+from swimcluster.tui import run as run_terminal
+
+
+def _default_state_dir() -> str:
+    return f"/var/tmp/cardonnay-of-{getpass.getuser()}/state-cluster0"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The command-line argument parser (kept separate so it can be tested)."""
+    parser = argparse.ArgumentParser(
+        prog="swim-cluster",
+        description="Watch a local Cardano testnet with a SWIM-style failure detector.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    monitor = sub.add_parser("monitor", help="watch a running local Cardano testnet")
+    monitor.add_argument(
+        "--state-dir",
+        default=_default_state_dir(),
+        help="cardonnay cluster state directory (default: %(default)s)",
+    )
+    monitor.add_argument(
+        "--interval", type=float, default=1.0, help="seconds between health checks"
+    )
+    monitor.add_argument(
+        "--suspicion-timeout",
+        type=float,
+        default=3.0,
+        help="seconds a node stays SUSPECT before being declared DEAD",
+    )
+    monitor.add_argument(
+        "--web", action="store_true", help="serve a browser dashboard instead of the terminal view"
+    )
+    monitor.add_argument("--web-host", default="127.0.0.1", help="web view bind host")
+    monitor.add_argument("--web-port", type=int, default=8099, help="web view port")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Program entry point. Returns a process exit code."""
+    args = build_parser().parse_args(argv)
+    if args.command == "monitor":
+        return _monitor(args)
+    return 1  # argparse enforces a command, so this is unreachable in practice
+
+
+def _monitor(args: argparse.Namespace) -> int:
+    nodes = discover(Path(args.state_dir))
+    if not nodes:
+        print(f"No cardano-node processes found in {args.state_dir}.")
+        print("Is a cardonnay local_fast testnet running? Try: cardonnay create -t local_fast")
+        return 1
+
+    print(f"Watching {len(nodes)} nodes: {', '.join(n.name for n in nodes)}")
+    monitor = CardanoMonitor(
+        nodes, tcp_probe, MonotonicClock(), suspicion_timeout=args.suspicion_timeout
+    )
+    if args.web:
+        web.run(
+            monitor.snapshot,
+            monitor.name_of,
+            host=args.web_host,
+            port=args.web_port,
+            interval=args.interval,
+        )
+    else:
+        run_terminal(
+            monitor,
+            title="Cardano cluster (SWIM monitor)",
+            interval=args.interval,
+            name_of=monitor.name_of,
+        )
+    return 0

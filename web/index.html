@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>swim-cluster monitor</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #161b22; --edge: #30363d; --text: #e6edf3;
+    --muted: #8b949e; --alive: #3fb950; --suspect: #d29922; --dead: #f85149;
+    --left: #6e7681;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: var(--bg); color: var(--text);
+  }
+  header {
+    padding: 20px 24px; border-bottom: 1px solid var(--edge);
+    display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+  }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header .status { color: var(--muted); font-size: 13px; }
+  main { padding: 24px; max-width: 1000px; margin: 0 auto; }
+  .summary { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .nodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+  .node {
+    background: var(--panel); border: 1px solid var(--edge); border-left-width: 4px;
+    border-radius: 8px; padding: 14px 16px; transition: border-color .2s, opacity .2s;
+  }
+  .node .name { font-size: 15px; font-weight: 600; }
+  .node .addr { color: var(--muted); font-size: 12px; margin: 4px 0 10px; }
+  .node .state { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .node.alive   { border-left-color: var(--alive); }
+  .node.suspect { border-left-color: var(--suspect); }
+  .node.dead    { border-left-color: var(--dead); opacity: .55; }
+  .node.left    { border-left-color: var(--left); opacity: .55; }
+  .alive   .state { color: var(--alive); }
+  .suspect .state { color: var(--suspect); }
+  .dead    .state { color: var(--dead); }
+  .left    .state { color: var(--left); }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+  .alive .dot{background:var(--alive)} .suspect .dot{background:var(--suspect)}
+  .dead .dot{background:var(--dead)} .left .dot{background:var(--left)}
+  h2 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing:.05em;
+       margin: 28px 0 10px; }
+  #log { list-style: none; padding: 0; margin: 0; font-size: 13px; }
+  #log li { padding: 5px 0; border-bottom: 1px solid var(--edge); color: var(--muted); }
+  #log li b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>swim-cluster monitor</h1>
+  <span class="status" id="status">connecting...</span>
+</header>
+<main>
+  <div class="summary" id="summary"></div>
+  <div class="nodes" id="nodes"></div>
+  <h2>recent events</h2>
+  <ul id="log"></ul>
+</main>
+<script>
+  // The whole page is driven by one Server-Sent Events stream. Each message is a
+  // JSON array of node records: {name, address, state, incarnation}. We render
+  // the current state, and derive an event log by diffing against the last frame.
+  const nodesEl = document.getElementById("nodes");
+  const summaryEl = document.getElementById("summary");
+  const statusEl = document.getElementById("status");
+  const logEl = document.getElementById("log");
+
+  let previous = {};        // name -> state, from the last frame
+  const LABELS = { alive: "recovered", suspect: "suspected", dead: "died", left: "left" };
+
+  function render(records) {
+    nodesEl.innerHTML = "";
+    const counts = { alive: 0, suspect: 0, dead: 0, left: 0 };
+    const current = {};
+
+    for (const r of records) {
+      counts[r.state] = (counts[r.state] || 0) + 1;
+      current[r.name] = r.state;
+
+      const card = document.createElement("div");
+      card.className = "node " + r.state;
+      card.innerHTML =
+        '<div class="name">' + r.name + "</div>" +
+        '<div class="addr">' + r.address + "</div>" +
+        '<div class="state"><span class="dot"></span>' + r.state +
+        " &middot; inc " + r.incarnation + "</div>";
+      nodesEl.appendChild(card);
+
+      // Diff against the previous frame to log notable changes.
+      const was = previous[r.name];
+      if (was === undefined) {
+        addLog(r.name, "joined");
+      } else if (was !== r.state) {
+        addLog(r.name, LABELS[r.state] || r.state);
+      }
+    }
+
+    summaryEl.textContent =
+      counts.alive + " alive, " + counts.suspect + " suspect, " +
+      counts.dead + " dead, " + counts.left + " left";
+    previous = current;
+  }
+
+  function addLog(name, kind) {
+    const li = document.createElement("li");
+    const time = new Date().toLocaleTimeString();
+    li.innerHTML = "<b>" + name + "</b> " + kind + " <span>@ " + time + "</span>";
+    logEl.prepend(li);
+    while (logEl.children.length > 20) logEl.removeChild(logEl.lastChild);
+  }
+
+  const source = new EventSource("/events");
+  source.onopen = () => { statusEl.textContent = "live"; };
+  source.onerror = () => { statusEl.textContent = "reconnecting..."; };
+  source.onmessage = (e) => {
+    try { render(JSON.parse(e.data)); } catch (err) { /* ignore a partial frame */ }
+  };
+</script>
+</body>
+</html>
