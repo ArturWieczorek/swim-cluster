@@ -90,6 +90,7 @@ class FailureDetector:
         period: float = 1.0,
         probe_timeout: float = 0.3,
         indirect_probes: int = 3,
+        suspicion_timeout: float = 3.0,
         rng: random.Random | None = None,
     ) -> None:
         if probe_timeout > period:
@@ -102,6 +103,7 @@ class FailureDetector:
         self._period = period
         self._probe_timeout = probe_timeout
         self._indirect_probes = indirect_probes
+        self._suspicion_timeout = suspicion_timeout
         self._rng = rng if rng is not None else random.Random()
         self._seq = 0
         self._probe: _Probe | None = None
@@ -109,6 +111,9 @@ class FailureDetector:
         # Relays we are running on behalf of others: the ping seq we sent to a
         # target maps to (origin, origin_seq, target) so we can forward the ack.
         self._relays: dict[int, tuple[Address, int, Address]] = {}
+        # Members we currently suspect: address -> the moment we give up and
+        # declare them DEAD unless the suspicion is refuted first.
+        self._suspects: dict[Address, float] = {}
 
     def tick(self) -> None:
         """Begin a new protocol period: resolve the last probe, start a new one."""
@@ -128,6 +133,11 @@ class FailureDetector:
         self._transport.send(target, Ping(seq=self._seq, source=self._me))
 
     def check(self) -> None:
+        """Move time forward: promote expired suspicions, advance the probe."""
+        self._promote_expired_suspects()
+        self._advance_probe()
+
+    def _advance_probe(self) -> None:
         """Advance the in-flight probe: fan out indirect probes, or suspect."""
         probe = self._probe
         if probe is None or probe.acked:
@@ -138,6 +148,23 @@ class FailureDetector:
         elif now >= probe.expire:
             self._suspect(probe.target)
             self._probe = None
+
+    def _promote_expired_suspects(self) -> None:
+        """Any suspect still unrefuted past its deadline is declared DEAD."""
+        now = self._clock.now()
+        for address, deadline in list(self._suspects.items()):
+            if now < deadline:
+                continue
+            current = self._membership.get(address)
+            if current is not None and current.state == MemberState.SUSPECT:
+                self._membership.apply(
+                    Member(
+                        address=address,
+                        state=MemberState.DEAD,
+                        incarnation=current.incarnation,
+                    )
+                )
+            del self._suspects[address]
 
     def receive(self, message: Message) -> None:
         """Handle one incoming message: answer probes, relay, resolve our own."""
@@ -202,14 +229,52 @@ class FailureDetector:
         k = min(self._indirect_probes, len(candidates))
         return self._rng.sample(candidates, k)
 
-    def _suspect(self, target: Address) -> None:
-        """Mark a peer SUSPECT if we currently believe it is alive."""
-        current = self._membership.get(target)
-        if current is not None and current.state == MemberState.ALIVE:
-            self._membership.apply(
-                Member(
-                    address=target,
-                    state=MemberState.SUSPECT,
-                    incarnation=current.incarnation,
-                )
+    def handle_update(self, update: Member) -> Member | None:
+        """Take in a piece of membership news, from a peer or from gossip.
+
+        If the news is about *us* and it is bad (SUSPECT or DEAD), we refute it by
+        raising our own incarnation and re-declaring ourselves ALIVE. Otherwise we
+        merge it in, and start or clear a suspicion timer as the new state
+        requires. Returns whatever we now consider current (worth gossiping in
+        chapter 05), or ``None`` if the news was stale.
+        """
+        if update.address == self._me:
+            return self._maybe_refute(update)
+        applied = self._membership.apply(update)
+        if applied is not None:
+            if applied.state == MemberState.SUSPECT:
+                self._suspects[update.address] = self._clock.now() + self._suspicion_timeout
+            else:
+                # ALIVE again (recovered) or already gone: no timer needed.
+                self._suspects.pop(update.address, None)
+        return applied
+
+    def _maybe_refute(self, update: Member) -> Member | None:
+        """React to news about ourselves. Bad news gets refuted, not applied."""
+        me_member = self._membership.get(self._me)
+        assert me_member is not None  # we are always in our own list
+        if update.state != MemberState.ALIVE and update.incarnation >= me_member.incarnation:
+            refutation = Member(
+                address=self._me,
+                state=MemberState.ALIVE,
+                incarnation=update.incarnation + 1,
             )
+            self._membership.apply(refutation)
+            return refutation
+        return None
+
+    def _suspect(self, target: Address) -> Member | None:
+        """Mark a peer SUSPECT if we currently believe it is alive, and time it."""
+        current = self._membership.get(target)
+        if current is None or current.state != MemberState.ALIVE:
+            return None
+        applied = self._membership.apply(
+            Member(
+                address=target,
+                state=MemberState.SUSPECT,
+                incarnation=current.incarnation,
+            )
+        )
+        if applied is not None:
+            self._suspects[target] = self._clock.now() + self._suspicion_timeout
+        return applied

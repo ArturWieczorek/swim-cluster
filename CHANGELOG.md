@@ -21,3 +21,6 @@ one git tag per course chapter (`ch00`, `ch01`, ...).
 - ch03 - Indirect probes: the `PingReq` message and a two-stage probe timeout,
   so a peer that misses our direct ping is re-probed through `k` relay peers
   before being suspected, cutting false positives.
+- ch04 - Suspicion and refutation: a `suspicion_timeout` that promotes an
+  unrefuted suspect to DEAD, and `handle_update` / `_maybe_refute` so a node
+  raises its incarnation to overrule a false rumor about itself.

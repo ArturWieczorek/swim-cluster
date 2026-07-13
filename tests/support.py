@@ -63,6 +63,7 @@ def make_detector(
     period: float = 1.0,
     probe_timeout: float = 0.3,
     indirect_probes: int = 3,
+    suspicion_timeout: float = 3.0,
 ) -> FailureDetector:
     """A detector wired to the given membership, with a seeded, reproducible rng."""
     return FailureDetector(
@@ -73,5 +74,6 @@ def make_detector(
         period=period,
         probe_timeout=probe_timeout,
         indirect_probes=indirect_probes,
+        suspicion_timeout=suspicion_timeout,
         rng=random.Random(seed),
     )
