@@ -73,6 +73,29 @@ failure detection, weak consistency, anti-entropy, and network partitions. The
 Cardano cluster is simply the most honest test subject available on your own
 machine: real processes, real sockets, real failures.
 
+## Live demo
+
+Watching a real four-node local testnet with `swim-cluster monitor`, then
+stopping `pool2` and restarting it (suspicion timeout set to 2 seconds):
+
+```
+PHASE 1: all nodes healthy
+[healthy] bft1=alive pool1=alive pool2=alive pool3=alive
+
+PHASE 2: stop pool2  -> expect SUSPECT then DEAD
+[ t=0.0s] bft1=alive pool1=alive pool2=suspect pool3=alive
+[ t=1.5s] bft1=alive pool1=alive pool2=suspect pool3=alive
+[ t=2.0s] bft1=alive pool1=alive pool2=dead    pool3=alive
+
+PHASE 3: restart pool2 -> expect recovered (ALIVE)
+[ t=0.0s] bft1=alive pool1=alive pool2=alive   pool3=alive
+pool2 recovered.
+```
+
+The failure detector notices the stopped node within one poll (SUSPECT), holds it
+through the suspicion window, then declares it DEAD; on restart it is revived at a
+higher incarnation and returns to ALIVE.
+
 ## The protocol at a glance
 
 Every member is in one of a few states, and each carries an **incarnation
