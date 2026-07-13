@@ -14,6 +14,9 @@ one git tag per course chapter (`ch00`, `ch01`, ...).
   web views, and flag a reachable node whose block height has frozen as STALLED.
   Layered on top of the untouched SWIM state machine; `--stall-after` /
   `--no-metrics` CLI flags.
+- ch14 - Configurable targets: `parse_node_spec` / `parse_nodes_file` and the
+  `--node NAME=HOST:PORT[:PROMPORT]` / `--nodes-file` CLI options, so the monitor
+  can watch preprod or remote relays instead of only a local cardonnay cluster.
 
 ## [0.1.0] - 2026-07-13
 

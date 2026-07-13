@@ -29,6 +29,18 @@ def test_monitor_flags_are_parsed() -> None:
     assert args.state_dir == "/tmp/x"
 
 
+def test_explicit_nodes_are_collected() -> None:
+    args = build_parser().parse_args(
+        ["monitor", "--node", "bft1=1.2.3.4:3001", "--node", "relay=host:3001:12798"]
+    )
+    assert args.node == ["bft1=1.2.3.4:3001", "relay=host:3001:12798"]
+
+
+def test_a_nodes_file_can_be_given() -> None:
+    args = build_parser().parse_args(["monitor", "--nodes-file", "relays.txt"])
+    assert args.nodes_file == "relays.txt"
+
+
 def test_a_command_is_required() -> None:
     with pytest.raises(SystemExit):
         build_parser().parse_args([])

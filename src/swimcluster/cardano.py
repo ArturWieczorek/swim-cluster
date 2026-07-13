@@ -33,7 +33,7 @@ from pathlib import Path
 from swimcluster.clock import Clock
 from swimcluster.detector import FailureDetector
 from swimcluster.health import HealthTracker, NodeMetrics, NodeStats
-from swimcluster.membership import Address, Member, Membership
+from swimcluster.membership import Address, Member, Membership, MemberState
 from swimcluster.messages import Message
 
 _PORT_RE = re.compile(r"--port\s+(\d+)")
@@ -66,6 +66,54 @@ Prober = Callable[[CardanoNode], bool]
 # An optional metrics read: given a node, its current `NodeMetrics`. Injected,
 # so tests use a fake and the gate stays honest.
 MetricsReader = Callable[[CardanoNode], NodeMetrics]
+
+
+def parse_node_spec(spec: str) -> CardanoNode:
+    """Parse a ``name=host:port[:prometheus_port]`` string into a `CardanoNode`.
+
+    This is the second way to build the node list (the first being `discover`),
+    for pointing the monitor at nodes it cannot find on disk, such as preprod or
+    remote relays. The Prometheus port is optional: without it, that node's
+    health metrics are simply left blank.
+    """
+    name, sep, address = spec.partition("=")
+    name = name.strip()
+    if not sep or not name:
+        msg = f"node spec must look like 'name=host:port', got {spec!r}"
+        raise ValueError(msg)
+    parts = address.split(":")
+    if len(parts) not in (2, 3):
+        msg = f"node address must be 'host:port' or 'host:port:prometheus', got {address!r}"
+        raise ValueError(msg)
+    host = parts[0].strip()
+    if not host:
+        msg = f"node spec {spec!r} is missing a host"
+        raise ValueError(msg)
+    n2n_port = _parse_port(parts[1], spec)
+    prometheus_port = _parse_port(parts[2], spec) if len(parts) == 3 else None
+    return CardanoNode(name=name, host=host, n2n_port=n2n_port, prometheus_port=prometheus_port)
+
+
+def parse_nodes_file(text: str) -> list[CardanoNode]:
+    """Parse a file of node specs, one ``name=host:port[:prometheus_port]`` per line.
+
+    Blank lines and ``#`` comments are ignored.
+    """
+    nodes = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        nodes.append(parse_node_spec(line))
+    return nodes
+
+
+def _parse_port(text: str, spec: str) -> int:
+    try:
+        return int(text.strip())
+    except ValueError:
+        msg = f"port must be a number in node spec {spec!r}, got {text.strip()!r}"
+        raise ValueError(msg) from None
 
 
 def discover(state_dir: Path) -> list[CardanoNode]:
@@ -161,9 +209,24 @@ class CardanoMonitor:
                 self._detector.report_reachable(node.address)
                 self._read_metrics(node)
             else:
-                self._detector.report_unreachable(node.address)
+                self._report_down(node)
                 self._drop_metrics(node)
         self._detector.check()
+
+    def _report_down(self, node: CardanoNode) -> None:
+        """Record a node as unreachable, making sure it is visible either way.
+
+        A node that was alive is suspected as usual. A configured node that has
+        never once been reachable (say, a remote relay that is down from the
+        start) would otherwise never enter the view at all, so we seed it as
+        SUSPECT, which the suspicion timer then carries to DEAD like any other.
+        """
+        if self._membership.get(node.address) is None:
+            self._detector.handle_update(
+                Member(address=node.address, state=MemberState.SUSPECT, incarnation=0)
+            )
+        else:
+            self._detector.report_unreachable(node.address)
 
     def _read_metrics(self, node: CardanoNode) -> None:
         if self._metrics_reader is None:

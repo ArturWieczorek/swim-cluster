@@ -146,6 +146,7 @@ and a matching git tag.
 | ch11 | Design and tradeoffs |
 | ch12 | Publish |
 | ch13 | Richer node health: block height, peers, mempool |
+| ch14 | Configurable targets: watch preprod or remote relays |
 
 ## License
 

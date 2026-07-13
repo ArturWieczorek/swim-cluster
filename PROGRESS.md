@@ -17,3 +17,4 @@ A checklist of the course chapters. Each chapter is a single commit tagged
 - [x] ch11 - Design and tradeoffs
 - [x] ch12 - Publish
 - [x] ch13 - Richer node health (block height, peers, mempool)
+- [x] ch14 - Configurable targets (watch preprod or remote relays)

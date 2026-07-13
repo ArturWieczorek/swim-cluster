@@ -9,7 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from swimcluster.cardano import CardanoMonitor, CardanoNode, _NullTransport, discover
+from swimcluster.cardano import (
+    CardanoMonitor,
+    CardanoNode,
+    _NullTransport,
+    discover,
+    parse_node_spec,
+    parse_nodes_file,
+)
 from swimcluster.clock import FakeClock
 from swimcluster.health import NodeMetrics
 from swimcluster.membership import MemberState
@@ -60,6 +67,46 @@ class TestDiscover:
         assert discover(tmp_path) == []
 
 
+class TestNodeSpecs:
+    def test_full_spec_with_prometheus(self) -> None:
+        node = parse_node_spec("relay1=10.0.0.5:3001:12798")
+        assert node == CardanoNode(
+            name="relay1", host="10.0.0.5", n2n_port=3001, prometheus_port=12798
+        )
+
+    def test_spec_without_prometheus(self) -> None:
+        node = parse_node_spec("relay2=example.com:3001")
+        assert node.host == "example.com"
+        assert node.n2n_port == 3001
+        assert node.prometheus_port is None
+
+    def test_missing_equals_is_an_error(self) -> None:
+        with pytest.raises(ValueError, match="name=host:port"):
+            parse_node_spec("10.0.0.5:3001")
+
+    def test_empty_name_is_an_error(self) -> None:
+        with pytest.raises(ValueError, match="name=host:port"):
+            parse_node_spec("=10.0.0.5:3001")
+
+    def test_missing_host_is_an_error(self) -> None:
+        with pytest.raises(ValueError, match="missing a host"):
+            parse_node_spec("r=:3001")
+
+    def test_wrong_shape_is_an_error(self) -> None:
+        with pytest.raises(ValueError, match="host:port"):
+            parse_node_spec("r=justhost")
+
+    def test_non_numeric_port_is_an_error(self) -> None:
+        with pytest.raises(ValueError, match="port must be a number"):
+            parse_node_spec("r=host:notaport")
+
+    def test_file_parses_specs_and_skips_blanks_and_comments(self) -> None:
+        text = "# relays\nbft1=127.0.0.1:3000:12798\n\n  # a comment\npool1=127.0.0.1:3001\n"
+        nodes = parse_nodes_file(text)
+        assert [n.name for n in nodes] == ["bft1", "pool1"]
+        assert nodes[1].prometheus_port is None
+
+
 BFT1 = CardanoNode(name="bft1", host="127.0.0.1", n2n_port=23000, prometheus_port=23002)
 POOL1 = CardanoNode(name="pool1", host="127.0.0.1", n2n_port=23005, prometheus_port=23007)
 
@@ -100,6 +147,19 @@ class TestMonitor:
 
         clock.advance(3.0)
         monitor.poll()  # still down, past the suspicion window
+        assert _state(monitor, "pool1") == MemberState.DEAD
+
+    def test_a_node_down_from_the_start_is_still_shown_and_dies(self) -> None:
+        # A configured node that has never been reachable (e.g. a remote relay
+        # that is down) must appear in the view, not silently vanish.
+        clock = FakeClock()
+        monitor = CardanoMonitor([POOL1], lambda _node: False, clock, suspicion_timeout=2.0)
+
+        monitor.poll()
+        assert _state(monitor, "pool1") == MemberState.SUSPECT
+
+        clock.advance(2.0)
+        monitor.poll()
         assert _state(monitor, "pool1") == MemberState.DEAD
 
     def test_a_recovered_node_comes_back_alive(self) -> None:
