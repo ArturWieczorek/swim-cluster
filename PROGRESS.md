@@ -4,7 +4,7 @@ A checklist of the course chapters. Each chapter is a single commit tagged
 `chNN`. Tick a box when its tag exists and `make check` is green.
 
 - [x] ch00 - Orientation (scaffold, tooling, smoke test)
-- [ ] ch01 - Members and the membership list
+- [x] ch01 - Members and the membership list
 - [ ] ch02 - The failure detector: direct probe
 - [ ] ch03 - Indirect probes (ping-req)
 - [ ] ch04 - Suspicion and refutation

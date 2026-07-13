@@ -11,3 +11,6 @@ one git tag per course chapter (`ch00`, `ch01`, ...).
 - ch00 - Project scaffold: `pyproject.toml` wiring ruff, mypy (strict), and
   pytest with a 100 percent coverage gate; a `Makefile`; pre-commit hooks; a CI
   workflow; and a single smoke test. The orientation chapter explains the plan.
+- ch01 - The membership list: `Member` (address, state, incarnation),
+  `MemberState`, and `Membership` with the merge rule that decides whose view
+  wins when two nodes disagree.
