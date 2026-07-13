@@ -42,6 +42,7 @@ import random
 from dataclasses import dataclass
 
 from swimcluster.clock import Clock
+from swimcluster.gossip import Gossip
 from swimcluster.membership import Address, Member, Membership, MemberState
 from swimcluster.messages import Ack, Message, Ping, PingReq
 from swimcluster.transport import Transport
@@ -91,6 +92,8 @@ class FailureDetector:
         probe_timeout: float = 0.3,
         indirect_probes: int = 3,
         suspicion_timeout: float = 3.0,
+        gossip_multiplier: int = 3,
+        max_piggyback: int = 6,
         rng: random.Random | None = None,
     ) -> None:
         if probe_timeout > period:
@@ -104,6 +107,8 @@ class FailureDetector:
         self._probe_timeout = probe_timeout
         self._indirect_probes = indirect_probes
         self._suspicion_timeout = suspicion_timeout
+        self._gossip = Gossip(multiplier=gossip_multiplier)
+        self._max_piggyback = max_piggyback
         self._rng = rng if rng is not None else random.Random()
         self._seq = 0
         self._probe: _Probe | None = None
@@ -130,7 +135,9 @@ class FailureDetector:
             direct_deadline=now + self._probe_timeout,
             expire=now + self._period,
         )
-        self._transport.send(target, Ping(seq=self._seq, source=self._me))
+        self._transport.send(
+            target, Ping(seq=self._seq, source=self._me, gossip=self._gossip_payload())
+        )
 
     def check(self) -> None:
         """Move time forward: promote expired suspicions, advance the probe."""
@@ -157,19 +164,23 @@ class FailureDetector:
                 continue
             current = self._membership.get(address)
             if current is not None and current.state == MemberState.SUSPECT:
-                self._membership.apply(
-                    Member(
-                        address=address,
-                        state=MemberState.DEAD,
-                        incarnation=current.incarnation,
-                    )
+                dead = Member(
+                    address=address,
+                    state=MemberState.DEAD,
+                    incarnation=current.incarnation,
                 )
+                self._disseminate(self._membership.apply(dead))
             del self._suspects[address]
 
     def receive(self, message: Message) -> None:
-        """Handle one incoming message: answer probes, relay, resolve our own."""
+        """Handle one incoming message: learn its gossip, then act on the message."""
+        for update in message.gossip:
+            self.handle_update(update)
         if isinstance(message, Ping):
-            self._transport.send(message.source, Ack(seq=message.seq, source=self._me))
+            self._transport.send(
+                message.source,
+                Ack(seq=message.seq, source=self._me, gossip=self._gossip_payload()),
+            )
         elif isinstance(message, PingReq):
             self._relay(message)
         elif isinstance(message, Ack):
@@ -186,7 +197,13 @@ class FailureDetector:
         probe.indirect_sent = True
         for relay in relays:
             self._transport.send(
-                relay, PingReq(seq=probe.seq, source=self._me, target=probe.target)
+                relay,
+                PingReq(
+                    seq=probe.seq,
+                    source=self._me,
+                    target=probe.target,
+                    gossip=self._gossip_payload(),
+                ),
             )
 
     def _relay(self, request: PingReq) -> None:
@@ -194,7 +211,10 @@ class FailureDetector:
         self._seq += 1
         relay_seq = self._seq
         self._relays[relay_seq] = (request.source, request.seq, request.target)
-        self._transport.send(request.target, Ping(seq=relay_seq, source=self._me))
+        self._transport.send(
+            request.target,
+            Ping(seq=relay_seq, source=self._me, gossip=self._gossip_payload()),
+        )
 
     def _handle_ack(self, ack: Ack) -> None:
         """An ack landed: it answers our probe, or a probe we relayed for someone."""
@@ -206,7 +226,10 @@ class FailureDetector:
         origin = self._relays.pop(ack.seq, None)
         if origin is not None:
             source, origin_seq, target = origin
-            self._transport.send(source, Ack(seq=origin_seq, source=target))
+            self._transport.send(
+                source,
+                Ack(seq=origin_seq, source=target, gossip=self._gossip_payload()),
+            )
 
     def _next_target(self) -> Address | None:
         """Pick the next peer to probe, round-robin over a randomized order."""
@@ -247,6 +270,7 @@ class FailureDetector:
             else:
                 # ALIVE again (recovered) or already gone: no timer needed.
                 self._suspects.pop(update.address, None)
+            self._disseminate(applied)
         return applied
 
     def _maybe_refute(self, update: Member) -> Member | None:
@@ -260,6 +284,7 @@ class FailureDetector:
                 incarnation=update.incarnation + 1,
             )
             self._membership.apply(refutation)
+            self._disseminate(refutation)
             return refutation
         return None
 
@@ -277,4 +302,15 @@ class FailureDetector:
         )
         if applied is not None:
             self._suspects[target] = self._clock.now() + self._suspicion_timeout
+            self._disseminate(applied)
         return applied
+
+    def _gossip_payload(self) -> tuple[Member, ...]:
+        """The recent updates to attach to the next outgoing message."""
+        cluster_size = len(self._membership.members())
+        return tuple(self._gossip.take(cluster_size, self._max_piggyback))
+
+    def _disseminate(self, member: Member | None) -> None:
+        """Queue a change for gossip, if it was in fact a change."""
+        if member is not None:
+            self._gossip.add(member)

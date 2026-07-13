@@ -24,3 +24,6 @@ one git tag per course chapter (`ch00`, `ch01`, ...).
 - ch04 - Suspicion and refutation: a `suspicion_timeout` that promotes an
   unrefuted suspect to DEAD, and `handle_update` / `_maybe_refute` so a node
   raises its incarnation to overrule a false rumor about itself.
+- ch05 - Infection-style dissemination: the `Gossip` buffer and a `gossip` field
+  on every message, so membership changes piggyback on probes and spread to the
+  whole cluster in about log(N) rounds, with no broadcast.

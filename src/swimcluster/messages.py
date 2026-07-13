@@ -10,9 +10,14 @@ reply should go. That keeps the transport simple: to answer a message, send to
 its ``source``.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from swimcluster.membership import Address
+from swimcluster.membership import Address, Member
+
+# Membership updates piggybacked on a message. This is the "infection" in
+# infection-style dissemination (chapter 05): every message carries a little
+# recent news. Before chapter 05 the field is simply always empty.
+Gossip = tuple[Member, ...]
 
 
 @dataclass(frozen=True)
@@ -21,6 +26,7 @@ class Ping:
 
     seq: int
     source: Address
+    gossip: Gossip = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)
@@ -29,6 +35,7 @@ class Ack:
 
     seq: int
     source: Address
+    gossip: Gossip = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)
@@ -44,6 +51,7 @@ class PingReq:
     seq: int
     source: Address
     target: Address
+    gossip: Gossip = field(default_factory=tuple)
 
 
 # The set of things that can travel between nodes. It grows in later chapters.
