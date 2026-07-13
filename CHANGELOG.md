@@ -4,7 +4,11 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 one git tag per course chapter (`ch00`, `ch01`, ...).
 
-## [Unreleased]
+## [0.1.0] - 2026-07-13
+
+First release: the complete course, chapters 00 through 12. A full SWIM
+implementation with a live terminal and web visualization, and a monitor that
+watches a real local Cardano testnet.
 
 ### Added
 
@@ -44,7 +48,9 @@ one git tag per course chapter (`ch00`, `ch01`, ...).
   testnet and shows it in the terminal or, with `--web`, a self-contained
   Server-Sent-Events browser dashboard (`web.py`, `web/index.html`). Pure record
   shaping in `report.py`.
-
 - ch11 - Design and tradeoffs (documentation): what SWIM guarantees and does
   not, the accuracy-versus-speed knobs, and why Cardano uses its own P2P stack
   (peer-selection governor, ledger peers, Ouroboros diffusion) rather than SWIM.
+- ch12 - Publish: the CHANGELOG cut as release 0.1.0, the progress checklist
+  complete, and CI green on Python 3.12 and 3.13 with the 100 percent coverage
+  gate on the deterministic core.
