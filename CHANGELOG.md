@@ -44,3 +44,7 @@ one git tag per course chapter (`ch00`, `ch01`, ...).
   testnet and shows it in the terminal or, with `--web`, a self-contained
   Server-Sent-Events browser dashboard (`web.py`, `web/index.html`). Pure record
   shaping in `report.py`.
+
+- ch11 - Design and tradeoffs (documentation): what SWIM guarantees and does
+  not, the accuracy-versus-speed knobs, and why Cardano uses its own P2P stack
+  (peer-selection governor, ledger peers, Ouroboros diffusion) rather than SWIM.

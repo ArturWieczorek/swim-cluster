@@ -14,5 +14,5 @@ A checklist of the course chapters. Each chapter is a single commit tagged
 - [x] ch08 - Live terminal visualization
 - [x] ch09 - The Cardano cluster adapter
 - [x] ch10 - The cluster monitor CLI and web view
-- [ ] ch11 - Design and tradeoffs
+- [x] ch11 - Design and tradeoffs
 - [ ] ch12 - Publish
