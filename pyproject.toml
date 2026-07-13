@@ -93,6 +93,7 @@ markers = [
 # unit-coverage gate and exercised by the integration tests instead.
 omit = [
     "src/swimcluster/udp.py",  # opens a real UDP socket (see tests/test_udp.py)
+    "src/swimcluster/agent.py",  # threads + socket (see tests/test_agent.py)
 ]
 
 [tool.coverage.report]

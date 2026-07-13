@@ -30,3 +30,6 @@ one git tag per course chapter (`ch00`, `ch01`, ...).
 - ch06 - The wire format and UDP transport: `wire.encode`/`wire.decode` (a
   compact, big-endian binary format that rejects malformed packets) and
   `UdpTransport`, with round-trip unit tests and socket integration tests.
+- ch07 - The agent runtime: `SwimAgent` binds a socket and drives the detector on
+  a background thread, with `join` (via a seed) bootstrapping discovery through
+  gossip. A three-node integration test shows discovery and failure detection.

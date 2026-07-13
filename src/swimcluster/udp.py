@@ -17,6 +17,7 @@ coverage gate and is exercised by an integration test instead (see
 ``tests/test_udp.py``), the same way a database client would be.
 """
 
+import contextlib
 import socket
 
 from swimcluster.membership import Address
@@ -47,14 +48,23 @@ class UdpTransport:
         return (host, port)
 
     def send(self, dest: Address, message: Message) -> None:
-        self._sock.sendto(encode(message), dest)
+        # UDP is best-effort. A datagram to an address that is momentarily
+        # unreachable (a peer that just died) is simply lost, which is exactly
+        # what the failure detector is built to cope with, so we never raise.
+        with contextlib.suppress(OSError):
+            self._sock.sendto(encode(message), dest)
 
     def receive(self, timeout: float | None = None) -> Message | None:
-        """Wait for one datagram and decode it, or return ``None`` on timeout."""
+        """Wait for one datagram and decode it, or return ``None`` if none came.
+
+        A timeout returns ``None``. So does any transient socket error, such as
+        the loopback "connection refused" that follows sending to a port that has
+        just closed. Both mean the same thing to us: no message this round.
+        """
         self._sock.settimeout(timeout)
         try:
             data, _sender = self._sock.recvfrom(_MAX_DATAGRAM)
-        except TimeoutError:
+        except OSError:
             return None
         return decode(data)
 

@@ -36,6 +36,22 @@ class TestOutgoingGossip:
         assert suspect(A, 0) in pings[0].gossip
 
 
+class TestAnnouncing:
+    def test_announce_puts_our_own_record_on_the_next_message(self) -> None:
+        clock = FakeClock()
+        transport = FakeTransport()
+        membership = make_membership(ME, [A])
+        det = make_detector(membership, transport, clock, seed=1)
+
+        det.announce()
+        det.tick()  # probes A, piggybacking our announcement
+
+        pings = [m for _d, m in transport.sent if isinstance(m, Ping)]
+        assert pings
+        me_alive = Member(address=ME, state=MemberState.ALIVE, incarnation=0)
+        assert me_alive in pings[0].gossip
+
+
 class TestIncomingGossip:
     def test_gossip_on_an_incoming_message_teaches_us(self) -> None:
         transport = FakeTransport()

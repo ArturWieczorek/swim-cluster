@@ -172,6 +172,16 @@ class FailureDetector:
                 self._disseminate(self._membership.apply(dead))
             del self._suspects[address]
 
+    def announce(self) -> None:
+        """Queue our own current record for gossip, so peers learn we exist.
+
+        A node calls this when it joins, so its first outgoing messages carry an
+        "I am here, alive" update that spreads to the rest of the cluster.
+        """
+        me_member = self._membership.get(self._me)
+        assert me_member is not None  # we are always in our own list
+        self._disseminate(me_member)
+
     def receive(self, message: Message) -> None:
         """Handle one incoming message: learn its gossip, then act on the message."""
         for update in message.gossip:
