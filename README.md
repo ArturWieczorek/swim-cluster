@@ -178,6 +178,19 @@ peer-to-peer world - are simply unused there.
 
 You need **Python 3.12 or newer** and a **running cluster to watch**.
 
+### Quickstart (once installed)
+
+If you have already installed it (Step 1 below), watching a fresh local cluster is
+three commands:
+
+```bash
+cardonnay create -t local_fast                        # start a local 4-node cluster
+cd ~/Projects/swim-cluster && source .venv/bin/activate
+swim-cluster monitor --web                            # then open http://127.0.0.1:8099
+```
+
+The steps below spell this out from a clean machine.
+
 ### Step 1 - get the code and install it
 
 ```bash
