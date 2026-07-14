@@ -4,4 +4,4 @@ The package grows one module per chapter. This file only carries the version so
 the very first test has something real to check.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

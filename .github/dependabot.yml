@@ -1,0 +1,8 @@
+# Keep GitHub Actions current. There are no runtime dependencies (the project is
+# standard-library only), so only the CI actions are watched.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"

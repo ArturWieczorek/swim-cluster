@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "swimcluster"
-version = "0.1.0"
+version = "0.2.0"
 description = "A SWIM gossip membership tool done seriously - a test-driven course on failure detection, anti-entropy, and watching a real Cardano cluster live"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -21,6 +21,18 @@ keywords = [
     "teaching",
     "tdd",
 ]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Education",
+    "Topic :: System :: Distributed Computing",
+    "Topic :: System :: Networking :: Monitoring",
+]
 # The whole course runs on the Python standard library. There are no runtime
 # dependencies to install, which is part of the point: a membership protocol is
 # just small messages on a socket, and the standard library gives us both the
@@ -35,6 +47,11 @@ dev = [
     "mypy>=1.11",
     "pre-commit>=3.7",
 ]
+
+[project.urls]
+Homepage = "https://github.com/ArturWieczorek/swim-cluster"
+Repository = "https://github.com/ArturWieczorek/swim-cluster"
+Issues = "https://github.com/ArturWieczorek/swim-cluster/issues"
 
 [project.scripts]
 # The command-line tool arrives in chapter 10. Declaring it here from the start
@@ -66,12 +83,14 @@ select = [
     "PT",   # pytest style
     "PTH",  # prefer pathlib
     "N",    # pep8 naming
+    "S",    # flake8-bandit (security)
     "RUF",  # ruff-specific
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Tests may use assert and slightly looser naming.
-"tests/*" = ["N802", "N803"]
+# Tests may use assert (S101), example /tmp-style paths (S108), non-crypto random
+# (S311), and slightly looser naming.
+"tests/*" = ["N802", "N803", "S101", "S108", "S311"]
 
 [tool.mypy]
 python_version = "3.12"

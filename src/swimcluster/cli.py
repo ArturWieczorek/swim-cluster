@@ -29,7 +29,8 @@ from swimcluster.tui import run as run_terminal
 
 
 def _default_state_dir() -> str:
-    return f"/var/tmp/cardonnay-of-{getpass.getuser()}/state-cluster0"
+    # Not a temp file we create; this is cardonnay's fixed cluster state path.
+    return f"/var/tmp/cardonnay-of-{getpass.getuser()}/state-cluster0"  # noqa: S108
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -80,7 +81,12 @@ def build_parser() -> argparse.ArgumentParser:
     monitor.add_argument(
         "--web", action="store_true", help="serve a browser dashboard instead of the terminal view"
     )
-    monitor.add_argument("--web-host", default="127.0.0.1", help="web view bind host")
+    monitor.add_argument(
+        "--web-host",
+        default="127.0.0.1",
+        help="web view bind host (default loopback; a non-loopback host exposes the "
+        "unauthenticated dashboard on the network)",
+    )
     monitor.add_argument("--web-port", type=int, default=8099, help="web view port")
     return parser
 

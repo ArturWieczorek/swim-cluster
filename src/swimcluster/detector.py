@@ -109,7 +109,9 @@ class FailureDetector:
         self._suspicion_timeout = suspicion_timeout
         self._gossip = Gossip(multiplier=gossip_multiplier)
         self._max_piggyback = max_piggyback
-        self._rng = rng if rng is not None else random.Random()
+        # Non-crypto randomness is correct here: it only picks which peer to
+        # probe, so a fast, non-secure PRNG is exactly right.
+        self._rng = rng if rng is not None else random.Random()  # noqa: S311
         self._seq = 0
         self._probe: _Probe | None = None
         self._order: list[Address] = []
@@ -205,7 +207,7 @@ class FailureDetector:
         "I am here, alive" update that spreads to the rest of the cluster.
         """
         me_member = self._membership.get(self._me)
-        assert me_member is not None  # we are always in our own list
+        assert me_member is not None  # noqa: S101  (invariant: we are always in our own list)
         self._disseminate(me_member)
 
     def receive(self, message: Message) -> None:
@@ -312,7 +314,7 @@ class FailureDetector:
     def _maybe_refute(self, update: Member) -> Member | None:
         """React to news about ourselves. Bad news gets refuted, not applied."""
         me_member = self._membership.get(self._me)
-        assert me_member is not None  # we are always in our own list
+        assert me_member is not None  # noqa: S101  (invariant: we are always in our own list)
         if update.state != MemberState.ALIVE and update.incarnation >= me_member.incarnation:
             refutation = Member(
                 address=self._me,

@@ -48,9 +48,12 @@ def _fetch_metrics(node: CardanoNode) -> dict[str, float] | None:
     """
     if node.prometheus_port is None:
         return None
+    # The scheme is hard-coded to http, so the S310 audit-url-open concern (a
+    # user-supplied file:/custom scheme) cannot apply; connecting to an
+    # operator-named host is the whole point of the probe.
     url = f"http://{node.host}:{node.prometheus_port}/metrics"
     try:
-        with urllib.request.urlopen(url, timeout=_SCRAPE_TIMEOUT) as response:
+        with urllib.request.urlopen(url, timeout=_SCRAPE_TIMEOUT) as response:  # noqa: S310
             body = response.read().decode("utf-8", errors="replace")
     except (urllib.error.URLError, OSError):
         return None

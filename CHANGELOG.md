@@ -4,12 +4,12 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 one git tag per course chapter (`ch00`, `ch01`, ...).
 
-## [Unreleased]
+## [0.2.0] - 2026-07-14
 
 ### Added
 
-- ch13 - Richer node health: read each node's block height, active peers, and
-  mempool size from Prometheus (`health.NodeMetrics` / `NodeStats` /
+- ch13 - Richer node health: read each node's block height, epoch, active peers,
+  and mempool size from Prometheus (`health.NodeMetrics` / `NodeStats` /
   `HealthTracker`, `cardano_probe.node_metrics`), show them in the terminal and
   web views, and flag a reachable node whose block height has frozen as STALLED.
   Layered on top of the untouched SWIM state machine; `--stall-after` /
@@ -17,6 +17,22 @@ one git tag per course chapter (`ch00`, `ch01`, ...).
 - ch14 - Configurable targets: `parse_node_spec` / `parse_nodes_file` and the
   `--node NAME=HOST:PORT[:PROMPORT]` / `--nodes-file` CLI options, so the monitor
   can watch preprod or remote relays instead of only a local cardonnay cluster.
+  A configured node that is down from the first check is shown and marched to
+  DEAD rather than hidden.
+- Web dashboard: a favicon and a green "live" / red "disconnected" status
+  indicator.
+- Repo: consolidated agent context into a single `AGENTS.md`; added `SECURITY.md`,
+  `CONTRIBUTING.md`, `.editorconfig`, a Dependabot config for GitHub Actions, and
+  a pull-request template. Packaging metadata (`classifiers`, `[project.urls]`).
+
+### Security
+
+- Escape node-supplied names and addresses in the browser dashboard before
+  rendering, closing a DOM-XSS path from an attacker-influenced node name.
+- Enabled the ruff `S` (flake8-bandit) security ruleset, with justified,
+  documented suppressions for the intended-and-safe cases.
+- Documented that a non-loopback `--web-host` exposes the unauthenticated
+  dashboard on the network.
 
 ## [0.1.0] - 2026-07-13
 

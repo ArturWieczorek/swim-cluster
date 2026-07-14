@@ -88,6 +88,13 @@
   let previous = {};        // name -> state, from the last frame
   const LABELS = { alive: "recovered", suspect: "suspected", dead: "died", left: "left" };
 
+  // Escape any node-supplied text before it goes into innerHTML. Node names and
+  // addresses come from operator input (cardonnay filenames or --node specs), so
+  // we never trust them as markup.
+  const esc = (s) =>
+    String(s).replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
   function render(records) {
     nodesEl.innerHTML = "";
     const counts = { alive: 0, suspect: 0, dead: 0, left: 0 };
@@ -100,13 +107,13 @@
       const card = document.createElement("div");
       card.className = "node " + r.state + (r.stalled ? " stalled" : "");
       let html =
-        '<div class="name">' + r.name + "</div>" +
-        '<div class="addr">' + r.address + "</div>" +
-        '<div class="state"><span class="dot"></span>' + r.state +
-        " &middot; inc " + r.incarnation + "</div>";
+        '<div class="name">' + esc(r.name) + "</div>" +
+        '<div class="addr">' + esc(r.address) + "</div>" +
+        '<div class="state"><span class="dot"></span>' + esc(r.state) +
+        " &middot; inc " + esc(r.incarnation) + "</div>";
       // Metrics are present only when the monitor is scraping them.
       if (r.block_no !== undefined) {
-        const fmt = (v) => (v === null || v === undefined ? "-" : v);
+        const fmt = (v) => (v === null || v === undefined ? "-" : esc(v));
         html +=
           '<div class="metrics">' +
           "epoch <b>" + fmt(r.epoch) + "</b> &middot; " +
@@ -136,7 +143,7 @@
   function addLog(name, kind) {
     const li = document.createElement("li");
     const time = new Date().toLocaleTimeString();
-    li.innerHTML = "<b>" + name + "</b> " + kind + " <span>@ " + time + "</span>";
+    li.innerHTML = "<b>" + esc(name) + "</b> " + esc(kind) + " <span>@ " + time + "</span>";
     logEl.prepend(li);
     while (logEl.children.length > 20) logEl.removeChild(logEl.lastChild);
   }
